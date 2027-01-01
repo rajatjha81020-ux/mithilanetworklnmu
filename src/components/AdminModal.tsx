@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Copy,
   GripVertical,
   LogOut,
   Pencil,
@@ -27,7 +28,11 @@ interface AdminModalProps {
   userDisplayName: string | null;
   isAdmin: boolean;
   signingIn: boolean;
+  authError: string | null;
+  authErrorCode: string | null;
   onSignIn: () => void;
+  onSignInRedirect: () => void;
+  onCopyText: (text: string, label: string) => void;
   onSignOut: () => void;
   hasRemoteData: boolean;
   seeding: boolean;
@@ -71,7 +76,11 @@ export function AdminModal({
   userDisplayName,
   isAdmin,
   signingIn,
+  authError,
+  authErrorCode,
   onSignIn,
+  onSignInRedirect,
+  onCopyText,
   onSignOut,
   hasRemoteData,
   seeding,
@@ -203,14 +212,48 @@ export function AdminModal({
             <p className="text-sm text-[#A9BDB2] mt-2 max-w-md mx-auto leading-relaxed">
               अपडेट जोड़ने, Drag & Drop से क्रम बदलने, सोशल लिंक संपादित करने और नए Admin जोड़ने के लिए अपने अधिकृत Google खाते से साइन इन करें।
             </p>
-            <button
-              type="button"
-              onClick={onSignIn}
-              disabled={signingIn}
-              className="mt-6 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-[12px] bg-[#D4A843] hover:bg-[#E5BE62] disabled:opacity-60 text-[#04110D] text-sm font-extrabold transition-colors cursor-pointer"
-            >
-              {signingIn ? 'साइन इन हो रहा है...' : 'Google से Admin लॉगिन करें'}
-            </button>
+
+            {authError && (
+              <div className="mt-5 max-w-lg mx-auto text-left p-4 rounded-[12px] bg-[#331A18] border border-[#5A2A27] space-y-2.5">
+                <p className="text-xs font-bold text-[#F4A6A0] leading-relaxed">{authError}</p>
+                {authErrorCode === 'auth/unauthorized-domain' && typeof window !== 'undefined' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <code className="px-2.5 py-1.5 rounded-[7px] bg-[#071A14] border border-[#214A3B] text-[11px] text-[#F0DC9B] break-all">
+                      {window.location.hostname}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => onCopyText(window.location.hostname, 'डोमेन कॉपी हो गया')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#214A3B] text-[11px] font-bold text-[#F0DC9B] cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      डोमेन कॉपी करें
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={onSignIn}
+                disabled={signingIn}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-[12px] bg-[#D4A843] hover:bg-[#E5BE62] disabled:opacity-60 text-[#04110D] text-sm font-extrabold transition-colors cursor-pointer"
+              >
+                {signingIn ? 'साइन इन हो रहा है...' : 'Google से Admin लॉगिन करें'}
+              </button>
+              {authErrorCode === 'auth/popup-blocked' && (
+                <button
+                  type="button"
+                  onClick={onSignInRedirect}
+                  disabled={signingIn}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[12px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#214A3B] disabled:opacity-60 text-[#F0DC9B] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Redirect से लॉगिन करें
+                </button>
+              )}
+            </div>
           </div>
         ) : !isAdmin ? (
           <div className="p-8 sm:p-10 text-center">

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   ArrowRight,
   Bookmark,
@@ -91,6 +98,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [admins, setAdmins] = useState<AdminMember[]>([]);
   const [adminsLoading, setAdminsLoading] = useState(false);
 
@@ -215,13 +224,81 @@ export default function App() {
     return unsubscribe;
   }, [loadAdmins]);
 
+  const mapAuthError = (error: unknown): { code: string | null; message: string } => {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      return {
+        code,
+        message: `यह डोमेन (${host}) Firebase Authorized domains में जुड़ा नहीं है। Firebase Console → Authentication → Settings → Authorized domains में नीचे दिया गया डोमेन जोड़ें।`,
+      };
+    }
+    if (code === 'auth/popup-blocked') {
+      return {
+        code,
+        message: 'ब्राउज़र ने लॉगिन पॉपअप ब्लॉक कर दिया है। पॉपअप की अनुमति दें या नीचे “Redirect से लॉगिन करें” चुनें।',
+      };
+    }
+    if (code === 'auth/popup-closed-by-user') {
+      return {
+        code,
+        message: 'लॉगिन विंडो बंद कर दी गई थी। कृपया दोबारा कोशिश करें।',
+      };
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return {
+        code,
+        message: 'Firebase Console में Google Sign-In चालू नहीं है। कृपया Authentication → Sign-in method में Google चालू करें।',
+      };
+    }
+    if (code === 'auth/network-request-failed') {
+      return {
+        code,
+        message: 'इंटरनेट कनेक्शन की समस्या से लॉगिन नहीं हो सका। कृपया पुनः प्रयास करें।',
+      };
+    }
+    return {
+      code: code || null,
+      message: `लॉगिन पूरा नहीं हो सका${code ? ` (${code})` : ''}। कृपया पुनः प्रयास करें।`,
+    };
+  };
+
+  useEffect(() => {
+    void getRedirectResult(auth).catch((error) => {
+      const mapped = mapAuthError(error);
+      setAuthErrorCode(mapped.code);
+      setAuthError(mapped.message);
+    });
+  }, []);
+
   const handleSignIn = async () => {
     setSigningIn(true);
+    setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch {
-      showToast('लॉगिन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
+    } catch (error) {
+      const mapped = mapAuthError(error);
+      setAuthErrorCode(mapped.code);
+      setAuthError(mapped.message);
     } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignInRedirect = async () => {
+    setSigningIn(true);
+    setAuthError(null);
+    setAuthErrorCode(null);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (error) {
+      const mapped = mapAuthError(error);
+      setAuthErrorCode(mapped.code);
+      setAuthError(mapped.message);
       setSigningIn(false);
     }
   };
@@ -463,8 +540,8 @@ export default function App() {
       {/* Top Strip */}
       <div className="bg-[#04110D] text-[#E6D39D] text-xs border-b border-[#18382C]">
         <div className="w-[min(1220px,calc(100%-28px))] mx-auto py-1.5 flex items-center justify-between gap-3">
-          <span className="truncate">मिथिला नेटवर्क · बिहार · भारत</span>
-          <span className="hidden sm:inline whitespace-nowrap">ताज़ा अपडेट और सोशल मीडिया लिंक</span>
+          <span className="truncate">मिथिला नेटवर्क · स्वतंत्र छात्र सहायता मंच (गैर-आधिकारिक)</span>
+          <span className="hidden sm:inline whitespace-nowrap">Student Support · कोई आधिकारिक वेबसाइट नहीं</span>
         </div>
       </div>
 
@@ -557,14 +634,17 @@ export default function App() {
           <div className="w-[min(1220px,calc(100%-28px))] mx-auto grid grid-cols-1 lg:grid-cols-[1.18fr_0.82fr] gap-7 items-stretch">
             <div className="flex flex-col justify-center">
               <p className="text-xs font-bold text-[#D4A843] tracking-wide mb-2.5">
-                Mithila Network · अपडेट और सोशल मीडिया हब
+                Mithila Network · छात्र सहायता (Student Support) — गैर-आधिकारिक
               </p>
               <h1 className="text-[clamp(29px,4vw,46px)] leading-[1.16] font-extrabold text-[#F5F0E1] max-w-2xl">
                 मिथिला नेटवर्क के सभी अपडेट और लिंक{' '}
                 <span className="text-[#D4A843]">होम पेज पर</span>
               </h1>
               <p className="text-[#A9BDB2] text-sm md:text-[15px] mt-3 max-w-[60ch] leading-relaxed">
-                LNMU नोटिस, परीक्षा व रिजल्ट अपडेट, नोट्स और सभी आधिकारिक YouTube, Telegram व WhatsApp लिंक सीधे एक ही जगह।
+                LNMU से जुड़े छात्र अपडेट, परीक्षा व रिजल्ट जानकारी, नोट्स और हमारे YouTube, Telegram व WhatsApp लिंक एक जगह।
+              </p>
+              <p className="text-xs text-[#E6D39D] mt-2.5 max-w-[62ch] leading-relaxed">
+                अस्वीकरण: यह केवल छात्र सहायता (Student Support) के लिए बनाया गया स्वतंत्र मंच है — यह LNMU या किसी भी विश्वविद्यालय/सरकार की आधिकारिक वेबसाइट नहीं है।
               </p>
 
               <form
@@ -596,7 +676,7 @@ export default function App() {
               <div>
                 <h2 className="text-lg font-bold text-[#F0DC9B]">सीधे जुड़ें</h2>
                 <p className="text-xs text-[#A9BDB2] mt-1">
-                  मिथिला नेटवर्क के सभी आधिकारिक चैनल नीचे होम पेज पर हैं।
+                  मिथिला नेटवर्क के छात्र सहायता चैनल नीचे होम पेज पर हैं।
                 </p>
 
                 <div className="grid grid-cols-2 gap-3 mt-4">
@@ -964,7 +1044,7 @@ export default function App() {
                   <p className="text-sm text-[#A9BDB2] mt-1">
                     {isAdmin
                       ? 'कार्ड खींचकर क्रम बदलें।'
-                      : 'आधिकारिक चैनल से जुड़ें।'}
+                      : 'छात्र सहायता चैनलों से जुड़ें।'}
                   </p>
                 </div>
 
@@ -1117,7 +1197,7 @@ export default function App() {
                 <span className="text-base font-extrabold text-[#F5F0E1]">Mithila Network</span>
               </div>
               <p className="text-xs text-[#A9BDB2] max-w-sm leading-relaxed">
-                मिथिला और बिहार के छात्रों के लिए ताज़ा अपडेट, शिक्षा सूचनाएँ और सभी आधिकारिक सोशल मीडिया लिंक एक सरल जगह।
+                मिथिला और बिहार के छात्रों के लिए बनाया गया एक स्वतंत्र छात्र सहायता (Student Support) पोर्टल — अपडेट और सोशल मीडिया लिंक एक सरल जगह।
               </p>
             </div>
 
@@ -1152,16 +1232,16 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold text-[#F0DC9B] mb-2.5">सूचना</h3>
+              <h3 className="text-sm font-bold text-[#F0DC9B] mb-2.5">महत्वपूर्ण सूचना (Disclaimer)</h3>
               <p className="text-xs text-[#A9BDB2] leading-relaxed">
-                यह एक स्वतंत्र सूचना पोर्टल है; किसी सरकारी या विश्वविद्यालय की आधिकारिक वेबसाइट नहीं। महत्वपूर्ण तिथि व नियम आधिकारिक अधिसूचना से सत्यापित करें।
+                यह केवल छात्र सहायता (Student Support) के लिए बनाया गया गैर-आधिकारिक मंच है; यह LNMU या किसी भी सरकारी/विश्वविद्यालय संस्थान की आधिकारिक वेबसाइट नहीं है। कृपया अंतिम तिथि, फॉर्म व नियम हमेशा संबंधित विश्वविद्यालय की आधिकारिक वेबसाइट से सत्यापित करें।
               </p>
             </div>
           </div>
 
           <div className="border-t border-[#18382C] mt-7 pt-4 text-[11px] text-[#7E988B] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <span>© 2026 Mithila Network</span>
-            <span>अपडेट और सोशल मीडिया पोर्टल</span>
+            <span>स्वतंत्र Student Support पोर्टल · गैर-आधिकारिक</span>
           </div>
         </div>
       </footer>
@@ -1210,7 +1290,11 @@ export default function App() {
         userDisplayName={currentUser?.displayName ?? null}
         isAdmin={isAdmin}
         signingIn={signingIn}
+        authError={authError}
+        authErrorCode={authErrorCode}
         onSignIn={() => void handleSignIn()}
+        onSignInRedirect={() => void handleSignInRedirect()}
+        onCopyText={(text, label) => void handleCopy(text, label)}
         onSignOut={() => void handleSignOut()}
         hasRemoteData={hasRemoteData}
         seeding={seeding}
