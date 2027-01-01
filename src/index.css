@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+:root {
+  --mn-bg: #071A14;
+  --mn-bg-deep: #04110D;
+  --mn-surface: #0E2B21;
+  --mn-surface-alt: #14382B;
+  --mn-text: #F5F0E1;
+  --mn-muted: #A9BDB2;
+  --mn-gold: #D4A843;
+  --mn-gold-hover: #E5BE62;
+  --mn-gold-soft: #F0DC9B;
+  --mn-emerald: #1D6E52;
+  --mn-border: #214A3B;
+  --mn-border-soft: #18382C;
+  --mn-danger: #E06B62;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif;
+    background-color: var(--mn-bg);
+    color: var(--mn-text);
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--mn-bg);
+    color: var(--mn-text);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--mn-gold);
+    outline-offset: 2px;
+  }
+}
+
+.mithila-band {
+  height: 7px;
+  background: repeating-linear-gradient(
+    90deg,
+    #D4A843 0 18px,
+    #14523C 18px 36px,
+    #E8C975 36px 54px,
+    #04110D 54px 72px
+  );
+}
+
+.mithila-hero {
+  background: radial-gradient(circle at 82% 28%, rgba(212, 168, 67, 0.14), transparent 46%),
+    linear-gradient(135deg, #061812 0%, #0B271E 56%, #113629 100%);
+}
+
+.mithila-logo {
+  background: linear-gradient(145deg, #D4A843, #9F741F);
+  color: #04110D;
+  box-shadow: 0 8px 22px rgba(212, 168, 67, 0.22);
+}
+
+.mithila-shadow {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+}
+
+.mithila-hero-panel-shadow {
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

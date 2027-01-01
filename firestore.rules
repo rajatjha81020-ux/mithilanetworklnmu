@@ -1,0 +1,211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function emailToAdminId(email) {
+      return email.lower()
+        .replace('[+]', '_plus_')
+        .replace('[.]', '_dot_')
+        .replace('[@]', '_at_')
+        .replace('[^a-z0-9_\\-]', '_');
+    }
+
+    function isOwner() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'rajatjha81020@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'rajatjha81020@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(emailToAdminId(request.auth.token.email)))
+      );
+    }
+
+    function isSafeUrl(val) {
+      return val is string
+        && val.size() <= 500
+        && (
+          val.matches('^https?://.+')
+          || val.matches('^mailto:.+')
+          || val.matches('^#[a-zA-Z0-9_\\-]+$')
+          || val.matches('^/assets/.+')
+        );
+    }
+
+    function isValidUpdateDoc(data) {
+      return data.keys().hasAll([
+          'title', 'summary', 'details', 'category', 'source',
+          'date', 'pinned', 'order', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'summary', 'details', 'category', 'source',
+          'date', 'link', 'linkLabel', 'pinned', 'order', 'thumbnail',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 4000
+        && data.category is string && data.category in ['university', 'result', 'notice', 'video']
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 120
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.pinned is bool
+        && data.order is number && data.order >= -10000 && data.order <= 100000
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('link' in data) || isSafeUrl(data.link))
+        && (!('linkLabel' in data) || (data.linkLabel is string && data.linkLabel.size() <= 60))
+        && (!('thumbnail' in data) || isSafeUrl(data.thumbnail));
+    }
+
+    function isValidSocialLinkDoc(data) {
+      return data.keys().hasAll([
+          'platform', 'name', 'handle', 'description', 'url',
+          'actionLabel', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'platform', 'name', 'handle', 'description', 'url',
+          'actionLabel', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.platform is string
+        && data.platform in ['youtube', 'telegram', 'whatsapp', 'instagram', 'facebook', 'x', 'email']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && isSafeUrl(data.url) && data.url.size() >= 1
+        && data.actionLabel is string && data.actionLabel.size() >= 1 && data.actionLabel.size() <= 40
+        && data.order is number && data.order >= -10000 && data.order <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'addedByUid', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role is string && data.role in ['owner', 'admin']
+        && data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // Public updates collection (read by everyone, managed by verified admins)
+    match /updates/{updateId} {
+      allow get: if isValidId(updateId);
+      allow list: if resource.data.category in ['university', 'result', 'notice', 'video'];
+
+      allow create: if isSignedIn()
+        && isValidId(updateId)
+        && isValidUpdateDoc(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(updateId)
+        && isValidUpdateDoc(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) && isAdmin())
+          || (incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'summary', 'details', 'category', 'source',
+            'date', 'link', 'linkLabel', 'pinned', 'order', 'thumbnail', 'updatedAt'
+          ]) && isAdmin())
+        );
+
+      allow delete: if isSignedIn() && isValidId(updateId) && isAdmin();
+    }
+
+    // Public social links collection (read by everyone, managed by verified admins)
+    match /socialLinks/{linkId} {
+      allow get: if isValidId(linkId);
+      allow list: if resource.data.platform in ['youtube', 'telegram', 'whatsapp', 'instagram', 'facebook', 'x', 'email'];
+
+      allow create: if isSignedIn()
+        && isValidId(linkId)
+        && isValidSocialLinkDoc(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(linkId)
+        && isValidSocialLinkDoc(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) && isAdmin())
+          || (incoming().diff(existing()).affectedKeys().hasOnly([
+            'platform', 'name', 'handle', 'description', 'url',
+            'actionLabel', 'order', 'updatedAt'
+          ]) && isAdmin())
+        );
+
+      allow delete: if isSignedIn() && isValidId(linkId) && isAdmin();
+    }
+
+    // Private admin roster (contains email PII — strictly restricted to verified admins)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin() && resource.data.role in ['owner', 'admin'];
+
+      allow create: if isSignedIn()
+        && isValidId(adminId)
+        && isValidAdminDoc(incoming())
+        && adminId == emailToAdminId(incoming().email)
+        && incoming().email == incoming().email.lower()
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (incoming().role == 'admin' && isAdmin())
+          || (incoming().role == 'owner' && incoming().email == 'rajatjha81020@gmail.com' && isOwner())
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(adminId)
+        && isValidAdminDoc(incoming())
+        && incoming().email == existing().email
+        && incoming().addedByUid == existing().addedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().role == existing().role
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName'])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidId(adminId)
+        && existing().email != 'rajatjha81020@gmail.com'
+        && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Mithila Network",
+  "description": "मिथिला नेटवर्क — ताज़ा अपडेट और सोशल मीडिया लिंक पोर्टल।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
