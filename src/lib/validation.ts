@@ -21,6 +21,15 @@ export const SCHEMA_LIMITS = {
     displayNameMax: 100,
     emailPattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   },
+  collegeNotice: {
+    collegeNameMax: 180,
+    titleMax: 200,
+    summaryMax: 500,
+    detailsMax: 4000,
+    linkMax: 500,
+    linkLabelMax: 60,
+    datePattern: /^\d{4}-\d{2}-\d{2}$/,
+  },
 } as const;
 
 export function isValidFirestoreId(id: string): boolean {

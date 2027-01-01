@@ -52,3 +52,63 @@ export const UPDATE_CATEGORY_LABELS: Record<UpdateCategory, string> = {
   notice: 'महत्वपूर्ण सूचना',
   video: 'यूट्यूब वीडियो',
 };
+
+export type CollegeDistrict = 'Darbhanga' | 'Madhubani' | 'Samastipur' | 'Begusarai';
+
+export type CollegeType = 'Constituent' | 'Affiliated' | 'B.Ed.';
+
+export interface CollegeInfo {
+  id: string;
+  name: string;
+  district: CollegeDistrict;
+  type: CollegeType;
+  website?: string;
+  email?: string;
+  phone?: string;
+}
+
+export type CollegeNoticeType =
+  | 'admission'
+  | 'internal'
+  | 'practical'
+  | 'examination'
+  | 'holiday';
+
+export interface CollegeNotice {
+  id: string;
+  collegeId: string;
+  collegeName: string;
+  district: CollegeDistrict;
+  collegeType: CollegeType;
+  noticeType: CollegeNoticeType;
+  title: string;
+  summary: string;
+  details: string;
+  date: string;
+  link?: string;
+  linkLabel?: string;
+  pinned?: boolean;
+  authorUid?: string;
+}
+
+export const COLLEGE_DISTRICT_LABELS: Record<CollegeDistrict, string> = {
+  Darbhanga: 'दरभंगा (Darbhanga)',
+  Madhubani: 'मधुबनी (Madhubani)',
+  Samastipur: 'समस्तीपुर (Samastipur)',
+  Begusarai: 'बेगूसराय (Begusarai)',
+};
+
+export const COLLEGE_TYPE_LABELS: Record<CollegeType, string> = {
+  Constituent: 'अंगीभूत (Constituent)',
+  Affiliated: 'संबद्ध (Affiliated)',
+  'B.Ed.': 'बी.एड. (B.Ed.)',
+};
+
+export const COLLEGE_NOTICE_TYPE_LABELS: Record<CollegeNoticeType, string> = {
+  admission: 'एडमिशन',
+  internal: 'इंटरनल',
+  practical: 'प्रैक्टिकल',
+  examination: 'परीक्षा',
+  holiday: 'छुट्टी',
+};
+

@@ -23,9 +23,22 @@ import {
 } from '../lib/firebase';
 import { isSafePortalUrl, isValidFirestoreId, SCHEMA_LIMITS } from '../lib/validation';
 import { INITIAL_SOCIAL_LINKS, INITIAL_UPDATES } from '../data/initialData';
-import type { AdminMember, NetworkUpdate, SocialLinkItem } from '../types';
+import type {
+  AdminMember,
+  CollegeNotice,
+  CollegeNoticeType,
+  NetworkUpdate,
+  SocialLinkItem,
+} from '../types';
 
 const UPDATE_CATEGORIES = ['university', 'result', 'notice', 'video'] as const;
+const COLLEGE_NOTICE_TYPES: readonly CollegeNoticeType[] = [
+  'admission',
+  'internal',
+  'practical',
+  'examination',
+  'holiday',
+] as const;
 const SOCIAL_PLATFORMS = [
   'youtube',
   'telegram',
@@ -411,3 +424,120 @@ export async function seedInitialContentToFirestore(actorUid: string): Promise<v
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export async function fetchCollegeNotices(): Promise<CollegeNotice[]> {
+  const path = 'collegeNotices';
+  try {
+    const q = query(
+      collection(db, path),
+      where('noticeType', 'in', [...COLLEGE_NOTICE_TYPES]),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          collegeId: String(data.collegeId ?? ''),
+          collegeName: String(data.collegeName ?? ''),
+          district: data.district,
+          collegeType: data.collegeType,
+          noticeType: data.noticeType,
+          title: String(data.title ?? ''),
+          summary: String(data.summary ?? ''),
+          details: String(data.details ?? ''),
+          date: String(data.date ?? ''),
+          link: typeof data.link === 'string' ? data.link : undefined,
+          linkLabel: typeof data.linkLabel === 'string' ? data.linkLabel : undefined,
+          pinned: Boolean(data.pinned),
+          authorUid: typeof data.authorUid === 'string' ? data.authorUid : undefined,
+        } as CollegeNotice;
+      })
+      .sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        return b.date.localeCompare(a.date);
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCollegeNoticeDoc(
+  actorUid: string,
+  item: CollegeNotice,
+  isNew: boolean
+): Promise<void> {
+  const id = isValidFirestoreId(item.id) ? item.id : `cn-${Date.now()}`;
+  const path = `collegeNotices/${id}`;
+  const ref = doc(db, 'collegeNotices', id);
+
+  if (!isValidFirestoreId(item.collegeId)) {
+    throw new Error('INVALID_COLLEGE_ID');
+  }
+
+  const collegeName = item.collegeName.trim().slice(0, SCHEMA_LIMITS.collegeNotice.collegeNameMax);
+  const title = item.title.trim().slice(0, SCHEMA_LIMITS.collegeNotice.titleMax);
+  const summary = item.summary.trim().slice(0, SCHEMA_LIMITS.collegeNotice.summaryMax);
+  const details = (item.details.trim() || summary).slice(0, SCHEMA_LIMITS.collegeNotice.detailsMax);
+  const date = SCHEMA_LIMITS.collegeNotice.datePattern.test(item.date)
+    ? item.date
+    : new Date().toISOString().slice(0, 10);
+
+  const cleanLink = item.link?.trim();
+  const hasValidLink = Boolean(cleanLink && isSafePortalUrl(cleanLink));
+  const cleanLinkLabel = item.linkLabel?.trim().slice(0, SCHEMA_LIMITS.collegeNotice.linkLabelMax);
+
+  try {
+    if (isNew) {
+      const payload: Record<string, unknown> = {
+        collegeId: item.collegeId,
+        collegeName,
+        district: item.district,
+        collegeType: item.collegeType,
+        noticeType: item.noticeType,
+        title,
+        summary,
+        details,
+        date,
+        pinned: Boolean(item.pinned),
+        authorUid: actorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (hasValidLink && cleanLink) payload.link = cleanLink;
+      if (cleanLinkLabel) payload.linkLabel = cleanLinkLabel;
+      await setDoc(ref, payload);
+    } else {
+      const payload: Record<string, unknown | FieldValue> = {
+        collegeId: item.collegeId,
+        collegeName,
+        district: item.district,
+        collegeType: item.collegeType,
+        noticeType: item.noticeType,
+        title,
+        summary,
+        details,
+        date,
+        pinned: Boolean(item.pinned),
+        link: hasValidLink && cleanLink ? cleanLink : deleteField(),
+        linkLabel: cleanLinkLabel ? cleanLinkLabel : deleteField(),
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(ref, payload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCollegeNoticeDoc(id: string): Promise<void> {
+  if (!isValidFirestoreId(id)) return;
+  const path = `collegeNotices/${id}`;
+  try {
+    await deleteDoc(doc(db, 'collegeNotices', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

@@ -5,94 +5,50 @@
       "description": "A public update or notice published by Mithila Network admins.",
       "type": "object",
       "properties": {
-        "title": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
-          "description": "Headline of the update."
-        },
-        "summary": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 500,
-          "description": "Short summary shown in the home updates list."
-        },
-        "details": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4000,
-          "description": "Full text details displayed in the update modal."
-        },
-        "category": {
-          "type": "string",
-          "enum": ["university", "result", "notice", "video"],
-          "description": "Category key for filtering updates."
-        },
-        "source": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120,
-          "description": "Source or department name."
-        },
-        "date": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "Display date in YYYY-MM-DD format."
-        },
-        "link": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Optional external http/https link or anchor."
-        },
-        "linkLabel": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Optional label for the link button."
-        },
-        "pinned": {
-          "type": "boolean",
-          "description": "Whether the update is pinned above unpinned items."
-        },
-        "order": {
-          "type": "number",
-          "description": "Display sort order controlled by Admin drag and drop."
-        },
-        "thumbnail": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Optional thumbnail path or https URL."
-        },
-        "authorUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "UID of the admin who created this update."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when created."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when last updated."
-        }
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "category": { "type": "string", "enum": ["university", "result", "notice", "video"] },
+        "source": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "link": { "type": "string", "maxLength": 500 },
+        "linkLabel": { "type": "string", "maxLength": 60 },
+        "pinned": { "type": "boolean" },
+        "order": { "type": "number" },
+        "thumbnail": { "type": "string", "maxLength": 500 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "title",
-        "summary",
-        "details",
-        "category",
-        "source",
-        "date",
-        "pinned",
-        "order",
-        "authorUid",
-        "createdAt",
-        "updatedAt"
+        "title", "summary", "details", "category", "source",
+        "date", "pinned", "order", "authorUid", "createdAt", "updatedAt"
+      ]
+    },
+    "CollegeNotice": {
+      "title": "CollegeNotice",
+      "description": "A college-specific student notice (admission, internal, practical, examination, or holiday).",
+      "type": "object",
+      "properties": {
+        "collegeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "collegeName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "district": { "type": "string", "enum": ["Darbhanga", "Madhubani", "Samastipur", "Begusarai"] },
+        "collegeType": { "type": "string", "enum": ["Constituent", "Affiliated", "B.Ed."] },
+        "noticeType": { "type": "string", "enum": ["admission", "internal", "practical", "examination", "holiday"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "link": { "type": "string", "maxLength": 500 },
+        "linkLabel": { "type": "string", "maxLength": 60 },
+        "pinned": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "collegeId", "collegeName", "district", "collegeType", "noticeType",
+        "title", "summary", "details", "date", "pinned", "authorUid", "createdAt", "updatedAt"
       ]
     },
     "SocialLink": {
@@ -100,66 +56,19 @@
       "description": "An official social media channel link managed by Mithila Network admins.",
       "type": "object",
       "properties": {
-        "platform": {
-          "type": "string",
-          "enum": ["youtube", "telegram", "whatsapp", "instagram", "facebook", "x", "email"],
-          "description": "Platform identifier for icon styling."
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Channel display name."
-        },
-        "handle": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
-          "description": "Username or handle."
-        },
-        "description": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 300,
-          "description": "Short channel description."
-        },
-        "url": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 500,
-          "description": "Safe external https/http/mailto URL."
-        },
-        "actionLabel": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40,
-          "description": "Button label."
-        },
-        "order": {
-          "type": "number",
-          "description": "Display sort order controlled by Admin drag and drop."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when created."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when last updated."
-        }
+        "platform": { "type": "string", "enum": ["youtube", "telegram", "whatsapp", "instagram", "facebook", "x", "email"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "handle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "actionLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "platform",
-        "name",
-        "handle",
-        "description",
-        "url",
-        "actionLabel",
-        "order",
-        "createdAt",
-        "updatedAt"
+        "platform", "name", "handle", "description", "url",
+        "actionLabel", "order", "createdAt", "updatedAt"
       ]
     },
     "AdminMember": {
@@ -167,35 +76,11 @@
       "description": "An authorized admin account granted edit access via verified Google email.",
       "type": "object",
       "properties": {
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 5,
-          "maxLength": 160,
-          "description": "Lowercase Google email address of the admin."
-        },
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
-          "description": "Optional friendly name shown in the Admin panel."
-        },
-        "role": {
-          "type": "string",
-          "enum": ["owner", "admin"],
-          "description": "Role level."
-        },
-        "addedByUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "UID of the admin who added this entry."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when added."
-        }
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "displayName", "role", "addedByUid", "createdAt"]
     }
@@ -204,6 +89,10 @@
     "/updates/{updateId}": {
       "schema": { "$ref": "#/entities/NetworkUpdate" },
       "description": "Public list of Mithila Network updates and notices; writable only by verified admins."
+    },
+    "/collegeNotices/{noticeId}": {
+      "schema": { "$ref": "#/entities/CollegeNotice" },
+      "description": "Public list of college-wise notices (admission, internal, practical, examination, holiday); writable only by verified admins."
     },
     "/socialLinks/{linkId}": {
       "schema": { "$ref": "#/entities/SocialLink" },

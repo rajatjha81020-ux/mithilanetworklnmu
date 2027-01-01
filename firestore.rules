@@ -85,6 +85,33 @@ service cloud.firestore {
         && (!('thumbnail' in data) || isSafeUrl(data.thumbnail));
     }
 
+    function isValidCollegeNoticeDoc(data) {
+      return data.keys().hasAll([
+          'collegeId', 'collegeName', 'district', 'collegeType', 'noticeType',
+          'title', 'summary', 'details', 'date', 'pinned', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'collegeId', 'collegeName', 'district', 'collegeType', 'noticeType',
+          'title', 'summary', 'details', 'date', 'link', 'linkLabel', 'pinned',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.collegeId)
+        && data.collegeName is string && data.collegeName.size() >= 1 && data.collegeName.size() <= 180
+        && data.district is string && data.district in ['Darbhanga', 'Madhubani', 'Samastipur', 'Begusarai']
+        && data.collegeType is string && data.collegeType in ['Constituent', 'Affiliated', 'B.Ed.']
+        && data.noticeType is string && data.noticeType in ['admission', 'internal', 'practical', 'examination', 'holiday']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 4000
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.pinned is bool
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('link' in data) || isSafeUrl(data.link))
+        && (!('linkLabel' in data) || (data.linkLabel is string && data.linkLabel.size() <= 60));
+    }
+
     function isValidSocialLinkDoc(data) {
       return data.keys().hasAll([
           'platform', 'name', 'handle', 'description', 'url',
@@ -145,6 +172,34 @@ service cloud.firestore {
         );
 
       allow delete: if isSignedIn() && isValidId(updateId) && isAdmin();
+    }
+
+    // Public college notices collection (read by everyone, managed by verified admins)
+    match /collegeNotices/{noticeId} {
+      allow get: if isValidId(noticeId);
+      allow list: if resource.data.noticeType in ['admission', 'internal', 'practical', 'examination', 'holiday'];
+
+      allow create: if isSignedIn()
+        && isValidId(noticeId)
+        && isValidCollegeNoticeDoc(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(noticeId)
+        && isValidCollegeNoticeDoc(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'collegeId', 'collegeName', 'district', 'collegeType', 'noticeType',
+          'title', 'summary', 'details', 'date', 'link', 'linkLabel', 'pinned', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(noticeId) && isAdmin();
     }
 
     // Public social links collection (read by everyone, managed by verified admins)

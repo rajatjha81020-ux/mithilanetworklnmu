@@ -37,20 +37,25 @@ import {
   batchReorderSocialLinks,
   batchReorderUpdates,
   checkIsAdminUser,
+  deleteCollegeNoticeDoc,
   deleteSocialLinkDoc,
   deleteUpdateDoc,
   ensureOwnerAdminDoc,
   fetchAdminRoster,
+  fetchCollegeNotices,
   fetchPublicSocialLinks,
   fetchPublicUpdates,
   removeAdminMember,
+  saveCollegeNoticeDoc,
   saveSocialLinkDoc,
   saveUpdateDoc,
   seedInitialContentToFirestore,
 } from './services/firestoreService';
+import { LNMU_COLLEGES } from './data/collegesData';
 import {
   UPDATE_CATEGORY_LABELS,
   type AdminMember,
+  type CollegeNotice,
   type NetworkUpdate,
   type SocialLinkItem,
   type UpdateCategory,
@@ -60,8 +65,11 @@ import { UpdateModal } from './components/UpdateModal';
 import { UpdateEditorModal } from './components/UpdateEditorModal';
 import { SocialEditorModal } from './components/SocialEditorModal';
 import { AdminModal } from './components/AdminModal';
+import { CollegeNoticePage } from './components/CollegeNoticePage';
+import { CollegeNoticeEditorModal } from './components/CollegeNoticeEditorModal';
 import { formatDateHindi, safeExternalHref } from './utils/format';
 
+type PageView = 'home' | 'college-notices';
 type FilterTab = 'all' | UpdateCategory | 'saved';
 
 function loadStoredBookmarks(): string[] {
@@ -86,8 +94,15 @@ function reorderList<T>(list: T[], fromIndex: number, toIndex: number): T[] {
 }
 
 export default function App() {
+  const [pageView, setPageView] = useState<PageView>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#college-notices'
+      ? 'college-notices'
+      : 'home'
+  );
   const [updates, setUpdates] = useState<NetworkUpdate[]>(INITIAL_UPDATES);
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(INITIAL_SOCIAL_LINKS);
+  const [collegeNotices, setCollegeNotices] = useState<CollegeNotice[]>([]);
+  const [loadingCollegeNotices, setLoadingCollegeNotices] = useState(true);
   const [hasRemoteUpdates, setHasRemoteUpdates] = useState(false);
   const [hasRemoteSocial, setHasRemoteSocial] = useState(false);
   const [loadingContent, setLoadingContent] = useState(true);
@@ -115,6 +130,9 @@ export default function App() {
   const [editingUpdate, setEditingUpdate] = useState<NetworkUpdate | null>(null);
   const [socialEditorOpen, setSocialEditorOpen] = useState(false);
   const [editingSocial, setEditingSocial] = useState<SocialLinkItem | null>(null);
+  const [collegeEditorOpen, setCollegeEditorOpen] = useState(false);
+  const [editingCollegeNotice, setEditingCollegeNotice] = useState<CollegeNotice | null>(null);
+  const [presetCollegeId, setPresetCollegeId] = useState<string | undefined>(undefined);
 
   const [updatesOrderDirty, setUpdatesOrderDirty] = useState(false);
   const [socialOrderDirty, setSocialOrderDirty] = useState(false);
@@ -144,6 +162,55 @@ export default function App() {
       // ignore storage errors
     }
   }, [bookmarks]);
+
+  useEffect(() => {
+    const syncHash = () => {
+      if (window.location.hash === '#college-notices') {
+        setPageView('college-notices');
+      } else {
+        setPageView('home');
+      }
+    };
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, []);
+
+  const navigateToCollegeNotices = useCallback(() => {
+    setPageView('college-notices');
+    setMobileMenuOpen(false);
+    if (window.location.hash !== '#college-notices') {
+      window.location.hash = 'college-notices';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const navigateToHome = useCallback((sectionId?: string) => {
+    setPageView('home');
+    setMobileMenuOpen(false);
+    const targetHash = sectionId ? `#${sectionId}` : '#home';
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+    window.setTimeout(() => {
+      if (sectionId && sectionId !== 'home') {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 30);
+  }, []);
+
+  const loadCollegeNoticesList = useCallback(async () => {
+    setLoadingCollegeNotices(true);
+    try {
+      const list = await fetchCollegeNotices();
+      setCollegeNotices(list);
+    } catch {
+      // keep existing state if fetch fails
+    } finally {
+      setLoadingCollegeNotices(false);
+    }
+  }, []);
 
   const loadPublicContent = useCallback(async () => {
     setLoadingContent(true);
@@ -179,7 +246,8 @@ export default function App() {
   useEffect(() => {
     void testConnection();
     void loadPublicContent();
-  }, [loadPublicContent]);
+    void loadCollegeNoticesList();
+  }, [loadPublicContent, loadCollegeNoticesList]);
 
   const loadAdmins = useCallback(async () => {
     setAdminsLoading(true);
@@ -500,6 +568,31 @@ export default function App() {
     }
   };
 
+  const handleSaveCollegeNotice = async (item: CollegeNotice) => {
+    if (!currentUser || !isAdmin) return;
+    try {
+      const isNew = !editingCollegeNotice;
+      await saveCollegeNoticeDoc(currentUser.uid, item, isNew);
+      await loadCollegeNoticesList();
+      showToast(isNew ? 'नया कॉलेज नोटिस प्रकाशित हो गया' : 'कॉलेज नोटिस अपडेट हो गया');
+      setEditingCollegeNotice(null);
+      setPresetCollegeId(undefined);
+    } catch {
+      showToast('कॉलेज नोटिस सेव करने में समस्या आई');
+    }
+  };
+
+  const handleDeleteCollegeNotice = async (id: string) => {
+    if (!isAdmin) return;
+    try {
+      await deleteCollegeNoticeDoc(id);
+      await loadCollegeNoticesList();
+      showToast('कॉलेज नोटिस हटा दिया गया');
+    } catch {
+      showToast('कॉलेज नोटिस हटाने में समस्या आई');
+    }
+  };
+
   const filteredUpdates = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return updates.filter((item) => {
@@ -549,26 +642,53 @@ export default function App() {
       <header className="bg-[#0A221A]/95 backdrop-blur-sm sticky top-0 z-40 border-b border-[#214A3B]">
         <div className="w-[min(1220px,calc(100%-28px))] mx-auto h-[68px] flex items-center justify-between gap-8">
           {/* Zone 1: Brand wordmark */}
-          <a href="#home" className="flex items-center gap-3 shrink-0 whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => navigateToHome('home')}
+            className="flex items-center gap-3 shrink-0 whitespace-nowrap cursor-pointer"
+          >
             <span className="w-10 h-10 rounded-[12px] mithila-logo grid place-items-center text-sm font-extrabold">
               MN
             </span>
             <span className="text-[17px] font-extrabold tracking-tight text-[#F5F0E1]">
               Mithila Network
             </span>
-          </a>
+          </button>
 
           {/* Zone 2: Clean single-line navigation */}
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-[#C6D5CD]">
-            <a href="#home" className="hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0">
+            <button
+              type="button"
+              onClick={() => navigateToHome('home')}
+              className={`hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                pageView === 'home' ? 'text-[#F5F0E1]' : ''
+              }`}
+            >
               होम
-            </a>
-            <a href="#updates" className="hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0">
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHome('updates')}
+              className="hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
               अपडेट
-            </a>
-            <a href="#social" className="hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0">
+            </button>
+            <button
+              type="button"
+              onClick={navigateToCollegeNotices}
+              className={`hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                pageView === 'college-notices' ? 'text-[#D4A843]' : ''
+              }`}
+            >
+              कॉलेज नोटिस
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHome('social')}
+              className="hover:text-[#D4A843] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
               सोशल लिंक
-            </a>
+            </button>
           </nav>
 
           {/* Zone 3: Single primary action */}
@@ -600,20 +720,36 @@ export default function App() {
         {/* Mobile Drawer Nav */}
         {mobileMenuOpen && (
           <nav className="md:hidden border-t border-[#214A3B] bg-[#0A221A] px-4 py-3 space-y-1">
-            {[
-              { href: '#home', label: 'होम' },
-              { href: '#updates', label: 'ताज़ा अपडेट' },
-              { href: '#social', label: 'सोशल मीडिया लिंक' },
-            ].map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2.5 rounded-[10px] text-sm font-semibold text-[#F5F0E1] hover:bg-[#14382B] transition-colors"
-              >
-                {item.label}
-              </a>
-            ))}
+            <button
+              type="button"
+              onClick={() => navigateToHome('home')}
+              className="w-full text-left block px-3 py-2.5 rounded-[10px] text-sm font-semibold text-[#F5F0E1] hover:bg-[#14382B] transition-colors cursor-pointer"
+            >
+              होम
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHome('updates')}
+              className="w-full text-left block px-3 py-2.5 rounded-[10px] text-sm font-semibold text-[#F5F0E1] hover:bg-[#14382B] transition-colors cursor-pointer"
+            >
+              ताज़ा अपडेट
+            </button>
+            <button
+              type="button"
+              onClick={navigateToCollegeNotices}
+              className={`w-full text-left block px-3 py-2.5 rounded-[10px] text-sm font-semibold hover:bg-[#14382B] transition-colors cursor-pointer ${
+                pageView === 'college-notices' ? 'text-[#D4A843]' : 'text-[#F5F0E1]'
+              }`}
+            >
+              कॉलेज नोटिस ({LNMU_COLLEGES.length} कॉलेज)
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHome('social')}
+              className="w-full text-left block px-3 py-2.5 rounded-[10px] text-sm font-semibold text-[#F5F0E1] hover:bg-[#14382B] transition-colors cursor-pointer"
+            >
+              सोशल मीडिया लिंक
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -629,6 +765,28 @@ export default function App() {
       </header>
 
       <main className="flex-1">
+        {pageView === 'college-notices' ? (
+          <CollegeNoticePage
+            notices={collegeNotices}
+            loading={loadingCollegeNotices}
+            isAdmin={isAdmin}
+            copiedId={copiedId}
+            onBackHome={() => navigateToHome('home')}
+            onCopy={(text, label, id) => void handleCopy(text, label, id)}
+            onNewNotice={(collegeId) => {
+              setEditingCollegeNotice(null);
+              setPresetCollegeId(collegeId);
+              setCollegeEditorOpen(true);
+            }}
+            onEditNotice={(notice) => {
+              setEditingCollegeNotice(notice);
+              setPresetCollegeId(undefined);
+              setCollegeEditorOpen(true);
+            }}
+            onDeleteNotice={(id) => void handleDeleteCollegeNotice(id)}
+          />
+        ) : (
+        <>
         {/* Hero Section */}
         <section className="mithila-hero border-b border-[#214A3B] py-10 md:py-13">
           <div className="w-[min(1220px,calc(100%-28px))] mx-auto grid grid-cols-1 lg:grid-cols-[1.18fr_0.82fr] gap-7 items-stretch">
@@ -679,21 +837,31 @@ export default function App() {
                   मिथिला नेटवर्क के छात्र सहायता चैनल नीचे होम पेज पर हैं।
                 </p>
 
-                <div className="grid grid-cols-2 gap-3 mt-4">
+                <div className="grid grid-cols-3 gap-2.5 mt-4">
                   <a
                     href="#updates"
-                    className="rounded-[14px] bg-[#133629] hover:bg-[#194534] border border-[#285643] p-3.5 transition-colors block"
+                    className="rounded-[14px] bg-[#133629] hover:bg-[#194534] border border-[#285643] p-3 transition-colors block"
                   >
-                    <strong className="text-2xl font-extrabold text-[#D4A843] block tabular-nums">
+                    <strong className="text-xl font-extrabold text-[#D4A843] block tabular-nums">
                       {updates.length}
                     </strong>
                     <span className="text-[11px] text-[#C6D5CD]">ताज़ा अपडेट</span>
                   </a>
+                  <button
+                    type="button"
+                    onClick={navigateToCollegeNotices}
+                    className="rounded-[14px] bg-[#133629] hover:bg-[#194534] border border-[#285643] p-3 transition-colors block text-left cursor-pointer"
+                  >
+                    <strong className="text-xl font-extrabold text-[#D4A843] block tabular-nums">
+                      {LNMU_COLLEGES.length}
+                    </strong>
+                    <span className="text-[11px] text-[#C6D5CD]">कॉलेज नोटिस</span>
+                  </button>
                   <a
                     href="#social"
-                    className="rounded-[14px] bg-[#133629] hover:bg-[#194534] border border-[#285643] p-3.5 transition-colors block"
+                    className="rounded-[14px] bg-[#133629] hover:bg-[#194534] border border-[#285643] p-3 transition-colors block"
                   >
-                    <strong className="text-2xl font-extrabold text-[#D4A843] block tabular-nums">
+                    <strong className="text-xl font-extrabold text-[#D4A843] block tabular-nums">
                       {socialLinks.length}
                     </strong>
                     <span className="text-[11px] text-[#C6D5CD]">सोशल चैनल</span>
@@ -1182,6 +1350,8 @@ export default function App() {
             </aside>
           </div>
         </section>
+        </>
+        )}
       </main>
 
       {/* Footer Band & Footer */}
@@ -1205,19 +1375,40 @@ export default function App() {
               <h3 className="text-sm font-bold text-[#F0DC9B] mb-2.5">सेक्शन</h3>
               <ul className="space-y-1.5 text-xs text-[#A9BDB2]">
                 <li>
-                  <a href="#home" className="hover:text-[#D4A843] transition-colors">
+                  <button
+                    type="button"
+                    onClick={() => navigateToHome('home')}
+                    className="hover:text-[#D4A843] transition-colors cursor-pointer"
+                  >
                     होम
-                  </a>
+                  </button>
                 </li>
                 <li>
-                  <a href="#updates" className="hover:text-[#D4A843] transition-colors">
+                  <button
+                    type="button"
+                    onClick={() => navigateToHome('updates')}
+                    className="hover:text-[#D4A843] transition-colors cursor-pointer"
+                  >
                     ताज़ा अपडेट
-                  </a>
+                  </button>
                 </li>
                 <li>
-                  <a href="#social" className="hover:text-[#D4A843] transition-colors">
+                  <button
+                    type="button"
+                    onClick={navigateToCollegeNotices}
+                    className="hover:text-[#D4A843] transition-colors cursor-pointer"
+                  >
+                    कॉलेज नोटिस ({LNMU_COLLEGES.length})
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateToHome('social')}
+                    className="hover:text-[#D4A843] transition-colors cursor-pointer"
+                  >
                     सोशल मीडिया लिंक
-                  </a>
+                  </button>
                 </li>
                 <li>
                   <button
@@ -1280,6 +1471,18 @@ export default function App() {
         }}
         onSave={(item) => void handleSaveSocial(item)}
         onDelete={(id) => void handleDeleteSocial(id)}
+      />
+
+      <CollegeNoticeEditorModal
+        open={collegeEditorOpen}
+        editingNotice={editingCollegeNotice}
+        defaultCollegeId={presetCollegeId}
+        onClose={() => {
+          setCollegeEditorOpen(false);
+          setEditingCollegeNotice(null);
+          setPresetCollegeId(undefined);
+        }}
+        onSave={(item) => void handleSaveCollegeNotice(item)}
       />
 
       <AdminModal
