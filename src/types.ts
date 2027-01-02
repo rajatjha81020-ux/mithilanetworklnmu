@@ -74,12 +74,16 @@ export type CollegeNoticeType =
   | 'examination'
   | 'holiday';
 
+export type CollegeNoticeDistrict = CollegeDistrict | 'All';
+
+export type CollegeNoticeTargetType = CollegeType | 'All';
+
 export interface CollegeNotice {
   id: string;
   collegeId: string;
   collegeName: string;
-  district: CollegeDistrict;
-  collegeType: CollegeType;
+  district: CollegeNoticeDistrict;
+  collegeType: CollegeNoticeTargetType;
   noticeType: CollegeNoticeType;
   title: string;
   summary: string;
@@ -89,6 +93,13 @@ export interface CollegeNotice {
   linkLabel?: string;
   pinned?: boolean;
   authorUid?: string;
+}
+
+export interface CollegeLinks {
+  collegeId: string;
+  whatsappUrl?: string;
+  joinUrl?: string;
+  joinLabel?: string;
 }
 
 export const COLLEGE_DISTRICT_LABELS: Record<CollegeDistrict, string> = {

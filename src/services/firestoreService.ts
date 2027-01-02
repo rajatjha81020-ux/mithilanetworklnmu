@@ -25,6 +25,7 @@ import { isSafePortalUrl, isValidFirestoreId, SCHEMA_LIMITS } from '../lib/valid
 import { INITIAL_SOCIAL_LINKS, INITIAL_UPDATES } from '../data/initialData';
 import type {
   AdminMember,
+  CollegeLinks,
   CollegeNotice,
   CollegeNoticeType,
   NetworkUpdate,
@@ -536,6 +537,94 @@ export async function deleteCollegeNoticeDoc(id: string): Promise<void> {
   const path = `collegeNotices/${id}`;
   try {
     await deleteDoc(doc(db, 'collegeNotices', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchCollegeLinks(): Promise<Record<string, CollegeLinks>> {
+  const path = 'collegeLinks';
+  try {
+    const q = query(
+      collection(db, path),
+      where('collegeId', '!=', ''),
+      limit(200)
+    );
+    const snap = await getDocs(q);
+    const map: Record<string, CollegeLinks> = {};
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      map[d.id] = {
+        collegeId: String(data.collegeId ?? d.id),
+        whatsappUrl: typeof data.whatsappUrl === 'string' ? data.whatsappUrl : undefined,
+        joinUrl: typeof data.joinUrl === 'string' ? data.joinUrl : undefined,
+        joinLabel: typeof data.joinLabel === 'string' ? data.joinLabel : undefined,
+      };
+    });
+    return map;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCollegeLinksDoc(
+  actorUid: string,
+  links: CollegeLinks
+): Promise<void> {
+  if (!isValidFirestoreId(links.collegeId)) {
+    throw new Error('INVALID_COLLEGE_ID');
+  }
+  const path = `collegeLinks/${links.collegeId}`;
+  const ref = doc(db, 'collegeLinks', links.collegeId);
+
+  const cleanWa = links.whatsappUrl?.trim();
+  const cleanJoin = links.joinUrl?.trim();
+  const cleanLabel = links.joinLabel?.trim().slice(0, SCHEMA_LIMITS.collegeLinks.joinLabelMax);
+
+  if (cleanWa && !isSafePortalUrl(cleanWa)) {
+    throw new Error('INVALID_WHATSAPP_URL');
+  }
+  if (cleanJoin && !isSafePortalUrl(cleanJoin)) {
+    throw new Error('INVALID_JOIN_URL');
+  }
+
+  try {
+    if (!cleanWa && !cleanJoin && !cleanLabel) {
+      await deleteDoc(ref);
+      return;
+    }
+
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      const payload: Record<string, unknown> = {
+        collegeId: links.collegeId,
+        updatedByUid: actorUid,
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanWa) payload.whatsappUrl = cleanWa.slice(0, SCHEMA_LIMITS.collegeLinks.urlMax);
+      if (cleanJoin) payload.joinUrl = cleanJoin.slice(0, SCHEMA_LIMITS.collegeLinks.urlMax);
+      if (cleanLabel) payload.joinLabel = cleanLabel;
+      await setDoc(ref, payload);
+    } else {
+      const payload: Record<string, unknown | FieldValue> = {
+        whatsappUrl: cleanWa ? cleanWa.slice(0, SCHEMA_LIMITS.collegeLinks.urlMax) : deleteField(),
+        joinUrl: cleanJoin ? cleanJoin.slice(0, SCHEMA_LIMITS.collegeLinks.urlMax) : deleteField(),
+        joinLabel: cleanLabel ? cleanLabel : deleteField(),
+        updatedByUid: actorUid,
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(ref, payload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCollegeLinksDoc(collegeId: string): Promise<void> {
+  if (!isValidFirestoreId(collegeId)) return;
+  const path = `collegeLinks/${collegeId}`;
+  try {
+    await deleteDoc(doc(db, 'collegeLinks', collegeId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

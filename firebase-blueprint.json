@@ -32,8 +32,8 @@
       "properties": {
         "collegeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "collegeName": { "type": "string", "minLength": 1, "maxLength": 180 },
-        "district": { "type": "string", "enum": ["Darbhanga", "Madhubani", "Samastipur", "Begusarai"] },
-        "collegeType": { "type": "string", "enum": ["Constituent", "Affiliated", "B.Ed."] },
+        "district": { "type": "string", "enum": ["Darbhanga", "Madhubani", "Samastipur", "Begusarai", "All"] },
+        "collegeType": { "type": "string", "enum": ["Constituent", "Affiliated", "B.Ed.", "All"] },
         "noticeType": { "type": "string", "enum": ["admission", "internal", "practical", "examination", "holiday"] },
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
@@ -50,6 +50,20 @@
         "collegeId", "collegeName", "district", "collegeType", "noticeType",
         "title", "summary", "details", "date", "pinned", "authorUid", "createdAt", "updatedAt"
       ]
+    },
+    "CollegeLinks": {
+      "title": "CollegeLinks",
+      "description": "Custom unofficial WhatsApp channel and student group join links for a specific LNMU college.",
+      "type": "object",
+      "properties": {
+        "collegeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "whatsappUrl": { "type": "string", "maxLength": 500 },
+        "joinUrl": { "type": "string", "maxLength": 500 },
+        "joinLabel": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["collegeId", "updatedByUid", "updatedAt"]
     },
     "SocialLink": {
       "title": "SocialLink",
@@ -92,7 +106,11 @@
     },
     "/collegeNotices/{noticeId}": {
       "schema": { "$ref": "#/entities/CollegeNotice" },
-      "description": "Public list of college-wise notices (admission, internal, practical, examination, holiday); writable only by verified admins."
+      "description": "Public list of college-wise and common all-college notices; writable only by verified admins."
+    },
+    "/collegeLinks/{collegeId}": {
+      "schema": { "$ref": "#/entities/CollegeLinks" },
+      "description": "Public per-college unofficial WhatsApp channel and group join links; writable only by verified admins."
     },
     "/socialLinks/{linkId}": {
       "schema": { "$ref": "#/entities/SocialLink" },

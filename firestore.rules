@@ -97,8 +97,8 @@ service cloud.firestore {
         ])
         && isValidId(data.collegeId)
         && data.collegeName is string && data.collegeName.size() >= 1 && data.collegeName.size() <= 180
-        && data.district is string && data.district in ['Darbhanga', 'Madhubani', 'Samastipur', 'Begusarai']
-        && data.collegeType is string && data.collegeType in ['Constituent', 'Affiliated', 'B.Ed.']
+        && data.district is string && data.district in ['Darbhanga', 'Madhubani', 'Samastipur', 'Begusarai', 'All']
+        && data.collegeType is string && data.collegeType in ['Constituent', 'Affiliated', 'B.Ed.', 'All']
         && data.noticeType is string && data.noticeType in ['admission', 'internal', 'practical', 'examination', 'holiday']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
@@ -110,6 +110,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp
         && (!('link' in data) || isSafeUrl(data.link))
         && (!('linkLabel' in data) || (data.linkLabel is string && data.linkLabel.size() <= 60));
+    }
+
+    function isValidCollegeLinkDoc(data) {
+      return data.keys().hasAll(['collegeId', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'collegeId', 'whatsappUrl', 'joinUrl', 'joinLabel', 'updatedByUid', 'updatedAt'
+        ])
+        && isValidId(data.collegeId)
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp
+        && (!('whatsappUrl' in data) || isSafeUrl(data.whatsappUrl))
+        && (!('joinUrl' in data) || isSafeUrl(data.joinUrl))
+        && (!('joinLabel' in data) || (data.joinLabel is string && data.joinLabel.size() <= 40));
     }
 
     function isValidSocialLinkDoc(data) {
@@ -200,6 +213,33 @@ service cloud.firestore {
         && isAdmin();
 
       allow delete: if isSignedIn() && isValidId(noticeId) && isAdmin();
+    }
+
+    // Public per-college unofficial WhatsApp/group join links (managed by verified admins)
+    match /collegeLinks/{collegeId} {
+      allow get: if isValidId(collegeId);
+      allow list: if resource.data.collegeId is string;
+
+      allow create: if isSignedIn()
+        && isValidId(collegeId)
+        && isValidCollegeLinkDoc(incoming())
+        && incoming().collegeId == collegeId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(collegeId)
+        && isValidCollegeLinkDoc(incoming())
+        && incoming().collegeId == collegeId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'whatsappUrl', 'joinUrl', 'joinLabel', 'updatedByUid', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(collegeId) && isAdmin();
     }
 
     // Public social links collection (read by everyone, managed by verified admins)

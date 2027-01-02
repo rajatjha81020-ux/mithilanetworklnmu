@@ -37,15 +37,18 @@ import {
   batchReorderSocialLinks,
   batchReorderUpdates,
   checkIsAdminUser,
+  deleteCollegeLinksDoc,
   deleteCollegeNoticeDoc,
   deleteSocialLinkDoc,
   deleteUpdateDoc,
   ensureOwnerAdminDoc,
   fetchAdminRoster,
+  fetchCollegeLinks,
   fetchCollegeNotices,
   fetchPublicSocialLinks,
   fetchPublicUpdates,
   removeAdminMember,
+  saveCollegeLinksDoc,
   saveCollegeNoticeDoc,
   saveSocialLinkDoc,
   saveUpdateDoc,
@@ -55,6 +58,8 @@ import { LNMU_COLLEGES } from './data/collegesData';
 import {
   UPDATE_CATEGORY_LABELS,
   type AdminMember,
+  type CollegeInfo,
+  type CollegeLinks,
   type CollegeNotice,
   type NetworkUpdate,
   type SocialLinkItem,
@@ -67,6 +72,7 @@ import { SocialEditorModal } from './components/SocialEditorModal';
 import { AdminModal } from './components/AdminModal';
 import { CollegeNoticePage } from './components/CollegeNoticePage';
 import { CollegeNoticeEditorModal } from './components/CollegeNoticeEditorModal';
+import { CollegeLinksEditorModal } from './components/CollegeLinksEditorModal';
 import { formatDateHindi, safeExternalHref } from './utils/format';
 
 type PageView = 'home' | 'college-notices';
@@ -133,6 +139,8 @@ export default function App() {
   const [collegeEditorOpen, setCollegeEditorOpen] = useState(false);
   const [editingCollegeNotice, setEditingCollegeNotice] = useState<CollegeNotice | null>(null);
   const [presetCollegeId, setPresetCollegeId] = useState<string | undefined>(undefined);
+  const [collegeLinksMap, setCollegeLinksMap] = useState<Record<string, CollegeLinks>>({});
+  const [editingLinksCollege, setEditingLinksCollege] = useState<CollegeInfo | null>(null);
 
   const [updatesOrderDirty, setUpdatesOrderDirty] = useState(false);
   const [socialOrderDirty, setSocialOrderDirty] = useState(false);
@@ -203,8 +211,12 @@ export default function App() {
   const loadCollegeNoticesList = useCallback(async () => {
     setLoadingCollegeNotices(true);
     try {
-      const list = await fetchCollegeNotices();
+      const [list, linksMap] = await Promise.all([
+        fetchCollegeNotices(),
+        fetchCollegeLinks().catch(() => ({} as Record<string, CollegeLinks>)),
+      ]);
       setCollegeNotices(list);
+      setCollegeLinksMap(linksMap);
     } catch {
       // keep existing state if fetch fails
     } finally {
@@ -593,6 +605,30 @@ export default function App() {
     }
   };
 
+  const handleSaveCollegeLinks = async (links: CollegeLinks) => {
+    if (!currentUser || !isAdmin) return;
+    try {
+      await saveCollegeLinksDoc(currentUser.uid, links);
+      const updated = await fetchCollegeLinks();
+      setCollegeLinksMap(updated);
+      showToast('कॉलेज WhatsApp व जॉइन लिंक सहेजे गए');
+    } catch {
+      showToast('कॉलेज लिंक सेव करने में समस्या आई');
+    }
+  };
+
+  const handleResetCollegeLinks = async (collegeId: string) => {
+    if (!isAdmin) return;
+    try {
+      await deleteCollegeLinksDoc(collegeId);
+      const updated = await fetchCollegeLinks();
+      setCollegeLinksMap(updated);
+      showToast('डिफ़ॉल्ट लिंक वापस सेट हो गया');
+    } catch {
+      showToast('लिंक रीसेट करने में समस्या आई');
+    }
+  };
+
   const filteredUpdates = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return updates.filter((item) => {
@@ -768,6 +804,7 @@ export default function App() {
         {pageView === 'college-notices' ? (
           <CollegeNoticePage
             notices={collegeNotices}
+            collegeLinks={collegeLinksMap}
             loading={loadingCollegeNotices}
             isAdmin={isAdmin}
             copiedId={copiedId}
@@ -784,6 +821,7 @@ export default function App() {
               setCollegeEditorOpen(true);
             }}
             onDeleteNotice={(id) => void handleDeleteCollegeNotice(id)}
+            onEditCollegeLinks={(college) => setEditingLinksCollege(college)}
           />
         ) : (
         <>
@@ -1483,6 +1521,15 @@ export default function App() {
           setPresetCollegeId(undefined);
         }}
         onSave={(item) => void handleSaveCollegeNotice(item)}
+      />
+
+      <CollegeLinksEditorModal
+        open={Boolean(editingLinksCollege)}
+        college={editingLinksCollege}
+        existingLinks={editingLinksCollege ? collegeLinksMap[editingLinksCollege.id] : undefined}
+        onClose={() => setEditingLinksCollege(null)}
+        onSave={(links) => void handleSaveCollegeLinks(links)}
+        onReset={(collegeId) => void handleResetCollegeLinks(collegeId)}
       />
 
       <AdminModal

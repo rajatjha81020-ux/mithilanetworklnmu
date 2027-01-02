@@ -13,6 +13,22 @@ export const COLLEGE_TYPES: readonly CollegeType[] = [
   'B.Ed.',
 ] as const;
 
+export const ALL_COLLEGES_ID = 'all-colleges';
+export const ALL_COLLEGES_NAME = 'सभी कॉलेज (All LNMU Colleges)';
+
+export const DEFAULT_WHATSAPP_CHANNEL_URL =
+  'https://whatsapp.com/channel/0029Vb9kIGI4NVitOBvtkz2Y';
+export const DEFAULT_COLLEGE_JOIN_URL = 'https://t.me/mithilanetworklnmu';
+export const DEFAULT_COLLEGE_JOIN_LABEL = 'ग्रुप जॉइन';
+
+export function districtAllId(district: CollegeDistrict): string {
+  return `all-district-${district.toLowerCase()}`;
+}
+
+export function typeAllId(type: CollegeType): string {
+  return `all-type-${type.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+}
+
 /**
  * Bundled read-only list of 147 LNMU colleges (74 Constituent, 40 Affiliated, 33 B.Ed.)
  * compiled from the provided PDF lists. Stored statically to avoid Firestore read quota.

@@ -30,6 +30,10 @@ export const SCHEMA_LIMITS = {
     linkLabelMax: 60,
     datePattern: /^\d{4}-\d{2}-\d{2}$/,
   },
+  collegeLinks: {
+    urlMax: 500,
+    joinLabelMax: 40,
+  },
 } as const;
 
 export function isValidFirestoreId(id: string): boolean {

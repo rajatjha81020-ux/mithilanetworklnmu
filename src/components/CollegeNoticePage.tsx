@@ -7,18 +7,25 @@ import {
   Copy,
   ExternalLink,
   Globe,
+  Link2,
   Mail,
+  MessageCircle,
   Pencil,
   Phone,
   Plus,
   Search,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
+  ALL_COLLEGES_ID,
   COLLEGE_BY_ID,
   COLLEGE_DISTRICTS,
   COLLEGE_TYPES,
+  DEFAULT_COLLEGE_JOIN_LABEL,
+  DEFAULT_COLLEGE_JOIN_URL,
+  DEFAULT_WHATSAPP_CHANNEL_URL,
   LNMU_COLLEGES,
 } from '../data/collegesData';
 import {
@@ -26,6 +33,8 @@ import {
   COLLEGE_NOTICE_TYPE_LABELS,
   COLLEGE_TYPE_LABELS,
   type CollegeDistrict,
+  type CollegeInfo,
+  type CollegeLinks,
   type CollegeNotice,
   type CollegeNoticeType,
   type CollegeType,
@@ -43,8 +52,32 @@ const NOTICE_TYPE_COLOR_CLASSES: Record<CollegeNoticeType, string> = {
   holiday: 'text-[#F4A6A0]',
 };
 
+function isBulkNotice(n: CollegeNotice): boolean {
+  return n.collegeId === ALL_COLLEGES_ID || n.district === 'All' || n.collegeType === 'All';
+}
+
+function noticeAppliesToCollege(n: CollegeNotice, college: CollegeInfo): boolean {
+  if (n.collegeId === college.id) return true;
+  if (n.collegeId === ALL_COLLEGES_ID) return true;
+  if (n.district === 'All' && n.collegeType === 'All') return true;
+  if (n.district === 'All' && n.collegeType === college.type) return true;
+  if (n.collegeType === 'All' && n.district === college.district) return true;
+  return false;
+}
+
+function getEffectiveCollegeLinks(collegeId: string, map: Record<string, CollegeLinks>) {
+  const custom = map[collegeId];
+  return {
+    whatsappUrl: safeExternalHref(custom?.whatsappUrl || DEFAULT_WHATSAPP_CHANNEL_URL),
+    joinUrl: safeExternalHref(custom?.joinUrl || DEFAULT_COLLEGE_JOIN_URL),
+    joinLabel: custom?.joinLabel?.trim() || DEFAULT_COLLEGE_JOIN_LABEL,
+    isCustom: Boolean(custom?.whatsappUrl || custom?.joinUrl || custom?.joinLabel),
+  };
+}
+
 interface CollegeNoticePageProps {
   notices: CollegeNotice[];
+  collegeLinks: Record<string, CollegeLinks>;
   loading: boolean;
   isAdmin: boolean;
   copiedId: string | null;
@@ -53,10 +86,12 @@ interface CollegeNoticePageProps {
   onNewNotice: (presetCollegeId?: string) => void;
   onEditNotice: (notice: CollegeNotice) => void;
   onDeleteNotice: (id: string) => void;
+  onEditCollegeLinks: (college: CollegeInfo) => void;
 }
 
 export function CollegeNoticePage({
   notices,
+  collegeLinks,
   loading,
   isAdmin,
   copiedId,
@@ -65,6 +100,7 @@ export function CollegeNoticePage({
   onNewNotice,
   onEditNotice,
   onDeleteNotice,
+  onEditCollegeLinks,
 }: CollegeNoticePageProps) {
   const [subTab, setSubTab] = useState<PageSubTab>('notices');
   const [districtFilter, setDistrictFilter] = useState<'all' | CollegeDistrict>('all');
@@ -99,16 +135,22 @@ export function CollegeNoticePage({
   useEffect(() => {
     if (
       selectedCollegeId !== 'all' &&
+      selectedCollegeId !== ALL_COLLEGES_ID &&
       !matchingColleges.some((c) => c.id === selectedCollegeId)
     ) {
       setSelectedCollegeId('all');
     }
   }, [matchingColleges, selectedCollegeId]);
 
+  const selectedCollege =
+    selectedCollegeId !== 'all' && selectedCollegeId !== ALL_COLLEGES_ID
+      ? COLLEGE_BY_ID[selectedCollegeId]
+      : undefined;
+
   const noticeCountsByCollege = useMemo(() => {
     const counts: Record<string, number> = {};
-    notices.forEach((n) => {
-      counts[n.collegeId] = (counts[n.collegeId] ?? 0) + 1;
+    LNMU_COLLEGES.forEach((college) => {
+      counts[college.id] = notices.filter((n) => noticeAppliesToCollege(n, college)).length;
     });
     return counts;
   }, [notices]);
@@ -116,15 +158,36 @@ export function CollegeNoticePage({
   const filteredNotices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return notices.filter((n) => {
-      if (districtFilter !== 'all' && n.district !== districtFilter) return false;
-      if (collegeTypeFilter !== 'all' && n.collegeType !== collegeTypeFilter) return false;
-      if (selectedCollegeId !== 'all' && n.collegeId !== selectedCollegeId) return false;
+      if (selectedCollege) {
+        if (!noticeAppliesToCollege(n, selectedCollege)) return false;
+      } else if (selectedCollegeId === ALL_COLLEGES_ID) {
+        if (!isBulkNotice(n)) return false;
+      } else {
+        if (districtFilter !== 'all' && n.district !== 'All' && n.district !== districtFilter) {
+          return false;
+        }
+        if (
+          collegeTypeFilter !== 'all' &&
+          n.collegeType !== 'All' &&
+          n.collegeType !== collegeTypeFilter
+        ) {
+          return false;
+        }
+      }
       if (noticeTypeTab !== 'all' && n.noticeType !== noticeTypeTab) return false;
       if (!q) return true;
       const haystack = `${n.title} ${n.summary} ${n.collegeName} ${n.district} ${COLLEGE_NOTICE_TYPE_LABELS[n.noticeType]}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [notices, districtFilter, collegeTypeFilter, selectedCollegeId, noticeTypeTab, searchQuery]);
+  }, [
+    notices,
+    districtFilter,
+    collegeTypeFilter,
+    selectedCollegeId,
+    selectedCollege,
+    noticeTypeTab,
+    searchQuery,
+  ]);
 
   const directoryColleges = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -134,9 +197,6 @@ export function CollegeNoticePage({
       return haystack.includes(q);
     });
   }, [matchingColleges, searchQuery]);
-
-  const selectedCollege =
-    selectedCollegeId !== 'all' ? COLLEGE_BY_ID[selectedCollegeId] : undefined;
 
   const constituentCount = useMemo(
     () => LNMU_COLLEGES.filter((c) => c.type === 'Constituent').length,
@@ -175,6 +235,19 @@ export function CollegeNoticePage({
     { id: 'holiday', label: 'छुट्टी' },
   ];
 
+  const renderNoticeMetaScope = (notice: CollegeNotice) => {
+    if (notice.collegeId === ALL_COLLEGES_ID || (notice.district === 'All' && notice.collegeType === 'All')) {
+      return `सभी कॉलेज (${LNMU_COLLEGES.length})`;
+    }
+    if (notice.collegeType === 'All' && notice.district !== 'All') {
+      return `सभी ${notice.district} कॉलेज`;
+    }
+    if (notice.district === 'All' && notice.collegeType !== 'All') {
+      return `सभी ${notice.collegeType} कॉलेज`;
+    }
+    return notice.district;
+  };
+
   return (
     <div>
       {/* Hero Banner */}
@@ -191,14 +264,24 @@ export function CollegeNoticePage({
             </button>
 
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => onNewNotice(selectedCollege?.id)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                नया कॉलेज नोटिस जोड़ें
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNewNotice(ALL_COLLEGES_ID)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#D4A843]/50 text-[#F0DC9B] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#D4A843]" />
+                  सभी कॉलेजों के लिए नोटिस
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNewNotice(selectedCollege?.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  नया कॉलेज नोटिस जोड़ें
+                </button>
+              </div>
             )}
           </div>
 
@@ -212,7 +295,7 @@ export function CollegeNoticePage({
                 <span className="text-[#D4A843]">सभी नोटिस देखें</span>
               </h1>
               <p className="text-sm text-[#A9BDB2] mt-2.5 max-w-[64ch] leading-relaxed">
-                दरभंगा, मधुबनी, समस्तीपुर और बेगूसराय के सभी {LNMU_COLLEGES.length} कॉलेजों के एडमिशन, इंटरनल, प्रैक्टिकल, परीक्षा और छुट्टी के नोटिस यहाँ एक जगह देखें।
+                दरभंगा, मधुबनी, समस्तीपुर और बेगूसराय के सभी {LNMU_COLLEGES.length} कॉलेजों के एडमिशन, इंटरनल, प्रैक्टिकल, परीक्षा, छुट्टी के नोटिस तथा हर कॉलेज के अनौपचारिक (Unofficial) WhatsApp व जॉइन लिंक।
               </p>
             </div>
 
@@ -343,6 +426,7 @@ export function CollegeNoticePage({
                     className="w-full px-3 py-2 text-sm rounded-[10px] border border-[#214A3B] bg-[#071A14] text-[#F5F0E1] focus:border-[#D4A843] outline-none"
                   >
                     <option value="all">सभी कॉलेज</option>
+                    <option value={ALL_COLLEGES_ID}>सिर्फ़ कॉमन (सभी कॉलेज एक साथ)</option>
                     {matchingColleges.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -405,67 +489,106 @@ export function CollegeNoticePage({
             )}
           </div>
 
-          {/* Selected College Quick Info Strip */}
-          {subTab === 'notices' && selectedCollege && (
-            <div className="bg-[#0B231B] border border-[#2A5945] rounded-[16px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[#D4A843] mb-1">
-                  <span>{COLLEGE_TYPE_LABELS[selectedCollege.type]}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#A9BDB2]">{selectedCollege.district}</span>
+          {/* Selected College Quick Info Strip (with Unofficial WhatsApp & Group Join buttons) */}
+          {subTab === 'notices' && selectedCollege && (() => {
+            const links = getEffectiveCollegeLinks(selectedCollege.id, collegeLinks);
+            return (
+              <div className="bg-[#0B231B] border border-[#2A5945] rounded-[16px] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[#D4A843] mb-1">
+                    <span>{COLLEGE_TYPE_LABELS[selectedCollege.type]}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#A9BDB2]">{selectedCollege.district}</span>
+                  </div>
+                  <h2 className="text-base font-extrabold text-[#F5F0E1]">{selectedCollege.name}</h2>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-xs text-[#C6D5CD]">
+                    {selectedCollege.website && safeExternalHref(selectedCollege.website) && (
+                      <a
+                        href={safeExternalHref(selectedCollege.website)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 hover:text-[#D4A843] transition-colors"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-[#D4A843]" />
+                        वेबसाइट
+                      </a>
+                    )}
+                    {selectedCollege.email && (
+                      <a
+                        href={`mailto:${selectedCollege.email}`}
+                        className="inline-flex items-center gap-1 hover:text-[#D4A843] transition-colors"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-[#D4A843]" />
+                        {selectedCollege.email}
+                      </a>
+                    )}
+                    {selectedCollege.phone && (
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Phone className="w-3.5 h-3.5 text-[#D4A843]" />
+                        {selectedCollege.phone}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 mt-3">
+                    {links.whatsappUrl && (
+                      <a
+                        href={links.whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#1D6E52] hover:bg-[#258665] text-[#F5F0E1] text-xs font-extrabold transition-colors whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp चैनल (Unofficial)
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {links.joinUrl && (
+                      <a
+                        href={links.joinUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#285643] text-[#F0DC9B] text-xs font-bold transition-colors whitespace-nowrap"
+                      >
+                        <Users className="w-3.5 h-3.5 text-[#D4A843]" />
+                        {links.joinLabel} (Unofficial)
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onEditCollegeLinks(selectedCollege)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] bg-[#071A14] hover:bg-[#14382B] border border-[#214A3B] text-[#E6D39D] text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        <Link2 className="w-3.5 h-3.5 text-[#D4A843]" />
+                        {links.isCustom ? 'लिंक बदलें' : 'कस्टम लिंक जोड़ें'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <h2 className="text-base font-extrabold text-[#F5F0E1]">{selectedCollege.name}</h2>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-xs text-[#C6D5CD]">
-                  {selectedCollege.website && safeExternalHref(selectedCollege.website) && (
-                    <a
-                      href={safeExternalHref(selectedCollege.website)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 hover:text-[#D4A843] transition-colors"
-                    >
-                      <Globe className="w-3.5 h-3.5 text-[#D4A843]" />
-                      वेबसाइट
-                    </a>
-                  )}
-                  {selectedCollege.email && (
-                    <a
-                      href={`mailto:${selectedCollege.email}`}
-                      className="inline-flex items-center gap-1 hover:text-[#D4A843] transition-colors"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-[#D4A843]" />
-                      {selectedCollege.email}
-                    </a>
-                  )}
-                  {selectedCollege.phone && (
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Phone className="w-3.5 h-3.5 text-[#D4A843]" />
-                      {selectedCollege.phone}
-                    </span>
-                  )}
-                </div>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                {isAdmin && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onNewNotice(selectedCollege.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      इस कॉलेज का नोटिस जोड़ें
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onNewNotice(selectedCollege.id)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                    onClick={() => setSelectedCollegeId('all')}
+                    className="px-3.5 py-2 rounded-[10px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#214A3B] text-[#F0DC9B] text-xs font-bold cursor-pointer whitespace-nowrap"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    इस कॉलेज का नोटिस जोड़ें
+                    सभी कॉलेज
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSelectedCollegeId('all')}
-                  className="px-3.5 py-2 rounded-[10px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#214A3B] text-[#F0DC9B] text-xs font-bold cursor-pointer whitespace-nowrap"
-                >
-                  सभी कॉलेज
-                </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB 1: NOTICES LIST */}
           {subTab === 'notices' && (
@@ -484,19 +607,29 @@ export function CollegeNoticePage({
                   </p>
                   <p className="text-xs text-[#A9BDB2] max-w-md mx-auto leading-relaxed">
                     {isAdmin
-                      ? 'ऊपर या नीचे दिए गए बटन से एडमिशन, इंटरनल, प्रैक्टिकल, परीक्षा या छुट्टी का नया नोटिस जोड़ें।'
-                      : 'आप “कॉलेज सूची” टैब में जाकर सभी 147 कॉलेजों की जानकारी और वेबसाइट लिंक देख सकते हैं।'}
+                      ? 'ऊपर या नीचे दिए गए बटन से एक कॉलेज या एक साथ सभी 147 कॉलेजों के लिए नोटिस जोड़ें।'
+                      : 'आप “कॉलेज सूची” टैब में जाकर सभी 147 कॉलेजों की जानकारी, वेबसाइट और अनौपचारिक WhatsApp/ग्रुप जॉइन लिंक देख सकते हैं।'}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => onNewNotice(selectedCollege?.id)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        पहला कॉलेज नोटिस जोड़ें
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onNewNotice(ALL_COLLEGES_ID)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#D4A843]/50 text-[#F0DC9B] text-xs font-extrabold cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-[#D4A843]" />
+                          सभी कॉलेजों का नोटिस जोड़ें
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNewNotice(selectedCollege?.id)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          पहला कॉलेज नोटिस जोड़ें
+                        </button>
+                      </>
                     )}
                     {hasActiveFilters && (
                       <button
@@ -521,6 +654,7 @@ export function CollegeNoticePage({
                   {filteredNotices.map((notice) => {
                     const href = safeExternalHref(notice.link);
                     const isAnchor = href?.startsWith('#');
+                    const bulk = isBulkNotice(notice);
                     return (
                       <article
                         key={notice.id}
@@ -532,15 +666,23 @@ export function CollegeNoticePage({
                               {COLLEGE_NOTICE_TYPE_LABELS[notice.noticeType]}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedCollegeId(notice.collegeId)}
-                              className="hover:text-[#D4A843] transition-colors cursor-pointer text-left"
-                            >
-                              {notice.collegeName}
-                            </button>
-                            <span aria-hidden="true">·</span>
-                            <span>{notice.district}</span>
+                            {bulk ? (
+                              <span className="text-[#D4A843] font-bold">
+                                {renderNoticeMetaScope(notice)} · Common
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedCollegeId(notice.collegeId)}
+                                  className="hover:text-[#D4A843] transition-colors cursor-pointer text-left"
+                                >
+                                  {notice.collegeName}
+                                </button>
+                                <span aria-hidden="true">·</span>
+                                <span>{notice.district}</span>
+                              </>
+                            )}
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">{formatDateHindi(notice.date)}</span>
                             {notice.pinned && (
@@ -644,6 +786,7 @@ export function CollegeNoticePage({
                 directoryColleges.map((college) => {
                   const count = noticeCountsByCollege[college.id] ?? 0;
                   const webHref = safeExternalHref(college.website);
+                  const links = getEffectiveCollegeLinks(college.id, collegeLinks);
                   return (
                     <div
                       key={college.id}
@@ -654,9 +797,14 @@ export function CollegeNoticePage({
                           <span className="text-[#D4A843]">
                             {college.type} · <span className="text-[#A9BDB2]">{college.district}</span>
                           </span>
-                          {count > 0 && (
-                            <span className="text-[#6EE7B7] tabular-nums">{count} नोटिस</span>
-                          )}
+                          <span className="flex items-center gap-2">
+                            {isAdmin && links.isCustom && (
+                              <span className="text-[#F0DC9B]">कस्टम लिंक</span>
+                            )}
+                            {count > 0 && (
+                              <span className="text-[#6EE7B7] tabular-nums">{count} नोटिस</span>
+                            )}
+                          </span>
                         </div>
                         <h3 className="text-[14px] font-bold text-[#F5F0E1] leading-snug">
                           {college.name}
@@ -683,39 +831,82 @@ export function CollegeNoticePage({
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[#18382C]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCollegeId(college.id);
-                            setSubTab('notices');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          नोटिस देखें
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                        {webHref && (
-                          <a
-                            href={webHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[9px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#214A3B] text-[#F0DC9B] text-xs font-bold transition-colors whitespace-nowrap"
-                          >
-                            वेबसाइट
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                        {isAdmin && (
+                      <div className="space-y-2 pt-2.5 border-t border-[#18382C]">
+                        {/* Unofficial WhatsApp Channel & College Join buttons */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {links.whatsappUrl && (
+                            <a
+                              href={links.whatsappUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[9px] bg-[#1D6E52] hover:bg-[#258665] text-[#F5F0E1] text-[11px] font-extrabold transition-colors whitespace-nowrap"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              WhatsApp (Unofficial)
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          )}
+                          {links.joinUrl && (
+                            <a
+                              href={links.joinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[9px] bg-[#14382B] hover:bg-[#1C4D3B] border border-[#285643] text-[#F0DC9B] text-[11px] font-bold transition-colors whitespace-nowrap"
+                            >
+                              <Users className="w-3 h-3 text-[#D4A843]" />
+                              {links.joinLabel} (Unofficial)
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          )}
+                        </div>
+
+                        {/* Notices, Website & Admin actions */}
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => onNewNotice(college.id)}
-                            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] bg-[#071A14] hover:bg-[#14382B] border border-[#214A3B] text-[#F0DC9B] text-xs font-bold cursor-pointer whitespace-nowrap"
+                            onClick={() => {
+                              setSelectedCollegeId(college.id);
+                              setSubTab('notices');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#D4A843] hover:bg-[#E5BE62] text-[#04110D] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            <Plus className="w-3 h-3 text-[#D4A843]" />
-                            नोटिस
+                            नोटिस देखें
+                            <ArrowRight className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                          {webHref && (
+                            <a
+                              href={webHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[9px] bg-[#071A14] hover:bg-[#14382B] border border-[#214A3B] text-[#F0DC9B] text-xs font-bold transition-colors whitespace-nowrap"
+                            >
+                              वेबसाइट
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {isAdmin && (
+                            <div className="ml-auto flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onEditCollegeLinks(college)}
+                                aria-label={`${college.name} के WhatsApp व जॉइन लिंक बदलें`}
+                                title="WhatsApp व जॉइन लिंक बदलें"
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[9px] bg-[#071A14] hover:bg-[#14382B] border border-[#214A3B] text-[#E6D39D] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                              >
+                                <Link2 className="w-3 h-3 text-[#D4A843]" />
+                                लिंक
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onNewNotice(college.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] bg-[#071A14] hover:bg-[#14382B] border border-[#214A3B] text-[#F0DC9B] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                              >
+                                <Plus className="w-3 h-3 text-[#D4A843]" />
+                                नोटिस
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -726,7 +917,7 @@ export function CollegeNoticePage({
 
           {/* Student Support Disclaimer Note */}
           <p className="text-[11px] text-[#8DA89A] pt-2 leading-relaxed">
-            नोट: यह कॉलेज सूची और नोटिस बोर्ड केवल छात्र सहायता (Student Support) के लिए है; यह LNMU या किसी कॉलेज की आधिकारिक वेबसाइट नहीं है। कृपया अंतिम तिथि व आधिकारिक पुष्टि हमेशा संबंधित कॉलेज या विश्वविद्यालय की वेबसाइट से करें।
+            नोट: यह कॉलेज सूची, नोटिस बोर्ड तथा WhatsApp/जॉइन लिंक केवल छात्र सहायता (Student Support) के लिए गैर-आधिकारिक (Unofficial) रूप से बनाए गए हैं; यह LNMU या किसी कॉलेज की आधिकारिक वेबसाइट/चैनल नहीं है। कृपया अंतिम तिथि व आधिकारिक पुष्टि हमेशा संबंधित कॉलेज या विश्वविद्यालय की वेबसाइट से करें।
           </p>
         </div>
       </section>
@@ -736,6 +927,7 @@ export function CollegeNoticePage({
         const href = safeExternalHref(activeNotice.link);
         const isAnchor = href?.startsWith('#');
         const confirmDelete = confirmDeleteId === activeNotice.id;
+        const bulk = isBulkNotice(activeNotice);
 
         return (
           <div
@@ -757,7 +949,7 @@ export function CollegeNoticePage({
                       {COLLEGE_NOTICE_TYPE_LABELS[activeNotice.noticeType]}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>{activeNotice.district}</span>
+                    <span>{renderNoticeMetaScope(activeNotice)}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{formatDateHindi(activeNotice.date)}</span>
                   </div>
@@ -772,7 +964,9 @@ export function CollegeNoticePage({
                 </div>
 
                 <p className="text-xs font-bold text-[#D4A843] mb-1">
-                  {activeNotice.collegeName} ({activeNotice.collegeType})
+                  {bulk
+                    ? activeNotice.collegeName
+                    : `${activeNotice.collegeName} (${activeNotice.collegeType})`}
                 </p>
                 <h2
                   id="college-notice-detail-title"
